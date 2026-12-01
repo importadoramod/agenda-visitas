@@ -694,6 +694,14 @@ header h1{font-size:20px;line-height:1.15}
 .fc .tag{font-size:11px}
 .fc-flecha{color:var(--muted);font-size:22px}
 .ver-todas{width:100%;margin-top:8px;min-height:46px;border:0;background:transparent;color:var(--coral);font-weight:600;font-size:16px}
+
+.sin-monto{display:flex;align-items:center;gap:10px;width:100%;margin-top:10px;min-height:48px;padding:0 14px;border:1px solid var(--line);border-radius:14px;background:var(--surface);color:var(--ink);font-size:16px;text-align:left}
+.sm-caja{flex:none;width:24px;height:24px;border-radius:7px;border:2px solid var(--muted);display:flex;align-items:center;justify-content:center}
+.sin-monto[aria-pressed="true"]{border-color:var(--coral);background:color-mix(in srgb,var(--coral) 10%,var(--surface))}
+.sin-monto[aria-pressed="true"] .sm-caja{background:var(--coral);border-color:var(--coral)}
+.sin-monto[aria-pressed="true"] .sm-caja::after{content:"✓";color:#fff;font-size:15px;font-weight:700}
+.f-dinero.apagado{opacity:.4}
+.sin-m{color:var(--muted);font-style:italic}
 </style>
 </head>
 <body>
@@ -782,6 +790,7 @@ header h1{font-size:20px;line-height:1.15}
       <div id="campoCobro" hidden>
         <label for="f_monto">¿Cuánto debe cobrar?</label>
         <div class="f-dinero"><span>$</span><input type="number" id="f_monto" inputmode="decimal" step="0.01" min="0" placeholder="0.00"></div>
+        <button type="button" id="sinMonto" class="sin-monto" aria-pressed="false"><span class="sm-caja" aria-hidden="true"></span>Sin monto · solo recordar el cobro</button>
       </div>
       <label for="f_nota">Nota <small>(opcional)</small></label>
       <textarea id="f_nota" rows="2" placeholder="Algo que deba recordar"></textarea>
@@ -1160,8 +1169,8 @@ function linkCalendario(c) {
     const [y, m, d] = c.fecha.split('-').map(Number); const n = new Date(y, m - 1, d + 1);
     dates = `${f}/${n.getFullYear()}${pad(n.getMonth() + 1)}${pad(n.getDate())}`;
   }
-  const titulo = (c.tipo === 'cobro' ? 'Cobrar ' + money(c.monto) : 'Venta') + ' · ' + c.cliente;
-  const det = (c.tipo === 'venta' ? 'Llevar: ' + c.mercaderia : 'Cobrar: ' + money(c.monto)) + (c.nota ? '\nNota: ' + c.nota : '');
+  const titulo = (c.tipo === 'cobro' ? (Number(c.monto) > 0 ? 'Cobrar ' + money(c.monto) : 'Cobro') : 'Venta') + ' · ' + c.cliente;
+  const det = (c.tipo === 'venta' ? 'Llevar: ' + c.mercaderia : 'Cobrar: ' + montoTxt(c)) + (c.nota ? '\nNota: ' + c.nota : '');
   const p = new URLSearchParams({ action: 'TEMPLATE', text: titulo, dates, details: det, location: c.ciudad, ctz: 'America/Guayaquil' });
   return 'https://calendar.google.com/calendar/render?' + p.toString();
 }
@@ -1220,7 +1229,7 @@ function revisarAlarmas() {
     else if (falta <= 60 && falta > 0) { clave = c.id + ':1h'; txt = `En ${falta} minutos: ${lugar}`; }
     if (clave && !avisadas.has(clave)) {
       avisadas.add(clave);
-      txt += c.tipo === 'cobro' ? ` · cobrar ${money(c.monto)}` : ` · llevar ${c.mercaderia}`;
+      txt += c.tipo === 'cobro' ? ` · cobrar ${montoTxt(c)}` : ` · llevar ${c.mercaderia}`;
       $('#alertaTxt').textContent = '⏰ ' + txt; $('#alerta').hidden = false;
       sonarAlarma();
     }
@@ -1409,6 +1418,14 @@ function cuandoTxt(c) {
   return `En ${Math.floor(m / 60)} h${m % 60 ? ' ' + (m % 60) + ' min' : ''}`;
 }
 let proximaId = null;
+// Cobro sin monto: solo se recuerda que hay que cobrar
+let sinMonto = false;
+const montoTxt = c => Number(c.monto) > 0 ? money(c.monto) : 'monto por confirmar';
+function ponerSinMonto(on) {
+  sinMonto = on; $('#sinMonto').setAttribute('aria-pressed', String(on));
+  $('#f_monto').disabled = on; if (on) $('#f_monto').value = '';
+  $('#f_monto').closest('.f-dinero').classList.toggle('apagado', on);
+}
 const nombreCita = c => { const o = opticaDe(c); return o ? o.nombre : c.cliente; };
 const DIAS_SEM = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
 function filasCompactas(lista, atrasadas) {
@@ -1425,7 +1442,7 @@ function filasCompactas(lista, atrasadas) {
 function card(c, extra) {
   const det = c.tipo === 'venta'
     ? `<div class="cd">Llevar: <span class="merc">${esc(c.mercaderia)}</span></div>`
-    : `<div class="cd">Cobrar: <span class="monto">${money(c.monto)}</span></div>`;
+    : (Number(c.monto) > 0 ? `<div class="cd">Cobrar: <span class="monto">${money(c.monto)}</span></div>` : '<div class="cd">Cobrar: <span class="sin-m">monto por confirmar</span></div>');
   const seguro = porBorrar === c.id;
   const o = opticaDe(c);
   const hero = extra === 'hero', atrasada = pend(c) && c.fecha < hoyISO();
@@ -1633,7 +1650,7 @@ function horaTxt(h) {
 const finHora = h => { if (!h) return ''; const [hh, mm] = h.split(':').map(Number); const t = Math.min(hh * 60 + mm + 60, 1439); return pad(Math.floor(t / 60)) + ':' + pad(t % 60); };
 function filaCita(c) {
   return `<button class="ic-fila ${pend(c) ? '' : 'hecho'}" data-ver="${c.id}"><span class="raya ${c.tipo}"></span>
-    <span class="txt"><b>${esc(titCita(c))}</b><small>📍 ${esc(c.ciudad)}${c.tipo === 'cobro' ? ' · ' + money(c.monto) : (c.mercaderia ? ' · ' + esc(c.mercaderia) : '')}</small></span>
+    <span class="txt"><b>${esc(titCita(c))}</b><small>📍 ${esc(c.ciudad)}${c.tipo === 'cobro' ? ' · ' + montoTxt(c) : (c.mercaderia ? ' · ' + esc(c.mercaderia) : '')}</small></span>
     <span class="hr">${c.hora ? horaTxt(c.hora) + '<span>' + horaTxt(finHora(c.hora)) + '</span>' : 'todo el día'}</span></button>`;
 }
 function calendarioHTML() {
@@ -2157,6 +2174,7 @@ function abrir(c) {
   $('#f_ciudad').value = c ? c.ciudad : '';
   $('#f_merc').value = c ? (c.mercaderia || '') : '';
   $('#f_monto').value = c && c.monto ? c.monto : '';
+  ponerSinMonto(!!(c && c.tipo === 'cobro' && !(Number(c.monto) > 0)));
   $('#f_nota').value = c ? (c.nota || '') : '';
   ponerOpticaEnCita(c ? opticaDe(c) : null, false);
   $('#err').textContent = '';
@@ -2175,12 +2193,12 @@ $('#form').addEventListener('submit', async e => {
   const v = id => $(id).value.trim();
   const falta = !v('#f_fecha') ? 'Falta la fecha.' : !v('#f_cliente') && !opticaSel ? 'Falta el nombre del cliente.' : !v('#f_ciudad') && !opticaSel ? 'Falta la ciudad.'
     : !tipoSel ? 'Toque Venta o Cobro.' : (tipoSel === 'venta' && !v('#f_merc')) ? 'Escriba qué mercadería va a llevar.'
-    : (tipoSel === 'cobro' && !(Number(v('#f_monto')) > 0)) ? 'Escriba cuánto debe cobrar.' : '';
+    : (tipoSel === 'cobro' && !sinMonto && !(Number(v('#f_monto')) > 0)) ? 'Escriba cuánto debe cobrar, o marque «Sin monto».' : '';
   if (falta) { $('#err').textContent = falta; return; }
   const previa = citas.find(x => x.id === editId);
   const c = {
     id: editId || nuevoId(), fecha: v('#f_fecha'), hora: v('#f_hora'), cliente: v('#f_cliente') || ((tablas.opticas.find(x => x.id === opticaSel) || {}).nombre || ''), ciudad: v('#f_ciudad'),
-    tipo: tipoSel, mercaderia: tipoSel === 'venta' ? v('#f_merc') : '', monto: tipoSel === 'cobro' ? Math.round(Number(v('#f_monto')) * 100) / 100 : 0,
+    tipo: tipoSel, mercaderia: tipoSel === 'venta' ? v('#f_merc') : '', monto: tipoSel === 'cobro' && !sinMonto ? Math.round(Number(v('#f_monto')) * 100) / 100 : 0,
     nota: v('#f_nota'), estado: previa ? previa.estado : 'pendiente', creado: previa ? previa.creado : new Date().toISOString(),
     calId: previa ? (previa.calId || '') : '', eventId: previa ? (previa.eventId || '') : '',
     opticaId: opticaSel || ''
@@ -2555,6 +2573,7 @@ document.querySelectorAll('#form .rapidas button').forEach(b => b.addEventListen
 function marcarHora() { const v = $('#f_hora').value; document.querySelectorAll('.horas-rap button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.h === v))); }
 document.querySelectorAll('.horas-rap button').forEach(b => b.addEventListener('click', () => { $('#f_hora').value = b.dataset.h; marcarHora(); }));
 $('#f_hora').addEventListener('input', marcarHora);
+$('#sinMonto').addEventListener('click', () => { ponerSinMonto(!sinMonto); if (!sinMonto) $('#f_monto').focus(); });
 function pintarVoz() { const hay = !!$('#f_voz').value.trim(); $('#cajaVoz').classList.toggle('con-texto', hay || !Reco); }
 $('#f_voz').addEventListener('input', pintarVoz);
 $('#vozEscribir').addEventListener('click', () => { $('#cajaVoz').classList.add('con-texto'); $('#f_voz').focus(); });

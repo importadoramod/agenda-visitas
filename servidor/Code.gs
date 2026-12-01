@@ -261,8 +261,8 @@ function sincronizar_(c) {
   const cal = calendario_();
   const calId = PROPS.getProperty('CAL_ID') || '';
   const tz = Session.getScriptTimeZone();
-  const titulo = (c.estado === 'hecho' ? '✓ ' : '') + (c.tipo === 'cobro' ? 'Cobrar ' + dinero_(c.monto) : 'Venta') + ' · ' + c.cliente;
-  const detalle = (c.tipo === 'venta' ? 'Llevar: ' + c.mercaderia : 'Cobrar: ' + dinero_(c.monto)) +
+  const titulo = (c.estado === 'hecho' ? '✓ ' : '') + (c.tipo === 'cobro' ? (Number(c.monto) > 0 ? 'Cobrar ' + dinero_(c.monto) : 'Cobro') : 'Venta') + ' · ' + c.cliente;
+  const detalle = (c.tipo === 'venta' ? 'Llevar: ' + c.mercaderia : 'Cobrar: ' + (Number(c.monto) > 0 ? dinero_(c.monto) : 'monto por confirmar')) +
     (c.nota ? '\nNota: ' + c.nota : '') + '\n\nRef agenda: ' + c.id;
 
   let ev = null;
